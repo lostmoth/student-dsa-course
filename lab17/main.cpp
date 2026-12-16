@@ -1,0 +1,470 @@
+#include <algorithm>
+#include <array>
+#include <charconv>
+#include <clocale>
+#include <cmath>
+#include <cstddef>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <iomanip>
+#include <iostream>
+#include <limits>
+#include <memory>
+#include <numbers>
+#include <random>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <system_error>
+#include <utility>
+#include <vector>
+
+using namespace std;
+namespace fs = filesystem;
+
+enum class ShapeType { circle = 1, rectangle, triangle };
+
+const char* typeName(ShapeType type) {
+    switch (type) {
+    case ShapeType::circle: return "Круг";
+    case ShapeType::rectangle: return "Прямоугольник";
+    case ShapeType::triangle: return "Треугольник";
+    }
+    throw invalid_argument("Неизвестный тип фигуры");
+}
+
+void checkLength(double value) {
+    if (!isfinite(value) || value <= 0)
+        throw out_of_range("Размер должен быть конечным и положительным");
+}
+
+void checkMeasures(double area, double perimeter) {
+    if (!isfinite(area) || !isfinite(perimeter) || area <= 0 || perimeter <= 0)
+        throw out_of_range("Площадь или периметр вне диапазона double");
+}
+
+class Shape {
+public:
+    virtual ~Shape() = default;
+    virtual ShapeType type() const = 0;
+    virtual double area() const = 0;
+    virtual double perimeter() const = 0;
+    virtual void writeDimensions(ostream& out) const = 0;
+};
+
+class Circle : public Shape {
+    double radius;
+
+public:
+    explicit Circle(double radius) : radius(radius) {
+        checkLength(radius);
+        checkMeasures(area(), perimeter());
+    }
+
+    ShapeType type() const override { return ShapeType::circle; }
+    double area() const override { return numbers::pi * radius * radius; }
+    double perimeter() const override { return 2 * numbers::pi * radius; }
+    void writeDimensions(ostream& out) const override { out << radius; }
+};
+
+class Rectangle : public Shape {
+    double width, height;
+
+public:
+    Rectangle(double width, double height) : width(width), height(height) {
+        checkLength(width);
+        checkLength(height);
+        checkMeasures(area(), perimeter());
+    }
+
+    ShapeType type() const override { return ShapeType::rectangle; }
+    double area() const override { return width * height; }
+    double perimeter() const override { return 2 * (width + height); }
+    void writeDimensions(ostream& out) const override { out << width << ' ' << height; }
+};
+
+class Triangle : public Shape {
+    array<double, 3> sides;
+
+public:
+    Triangle(double a, double b, double c) : sides{a, b, c} {
+        for (double side : sides)
+            checkLength(side);
+        sort(sides.begin(), sides.end(), greater<double>{});
+        if (sides[2] <= sides[0] - sides[1])
+            throw out_of_range("Из этих сторон нельзя составить треугольник");
+        checkMeasures(area(), perimeter());
+    }
+
+    ShapeType type() const override { return ShapeType::triangle; }
+    double area() const override {
+        const auto [a, b, c] = sides;
+        // Формула Герона для сторон a >= b >= c с устойчивым порядком вычислений.
+        return sqrt(a + (b + c)) * (sqrt(c - (a - b)) / 2)
+            * sqrt(c + (a - b)) * (sqrt(a + (b - c)) / 2);
+    }
+    double perimeter() const override { return sides[0] + sides[1] + sides[2]; }
+    void writeDimensions(ostream& out) const override {
+        out << sides[0] << ' ' << sides[1] << ' ' << sides[2];
+    }
+};
+
+class ShapeCollection {
+    vector<unique_ptr<Shape>> items;
+
+    void requireItems() const {
+        if (items.empty())
+            throw logic_error("Коллекция пуста");
+    }
+
+    template <typename Predicate>
+    vector<const Shape*> find(Predicate matches) const {
+        requireItems();
+        vector<const Shape*> result;
+        for (const auto& item : items) {
+            if (matches(*item))
+                result.push_back(item.get());
+        }
+        return result;
+    }
+
+public:
+    const auto& getItems() const { return items; }
+
+    void add(unique_ptr<Shape> shape) {
+        if (!shape)
+            throw invalid_argument("Фигура отсутствует");
+        items.push_back(move(shape));
+    }
+
+    void remove(size_t position) {
+        requireItems();
+        if (position == 0 || position > items.size())
+            throw out_of_range("Фигуры с таким номером нет");
+        items.erase(items.begin() + static_cast<ptrdiff_t>(position - 1));
+    }
+
+    void sortByArea() {
+        requireItems();
+        sort(items.begin(), items.end(), [](const auto& a, const auto& b) {
+            return a->area() < b->area();
+        });
+    }
+
+    void sortByPerimeter() {
+        requireItems();
+        sort(items.begin(), items.end(), [](const auto& a, const auto& b) {
+            return a->perimeter() < b->perimeter();
+        });
+    }
+
+    vector<const Shape*> findByType(ShapeType type) const {
+        return find([type](const Shape& shape) { return shape.type() == type; });
+    }
+
+    vector<const Shape*> findByArea(double minArea, double maxArea) const {
+        if (minArea > maxArea)
+            throw out_of_range("Минимальная площадь больше максимальной");
+        return find([=](const Shape& shape) {
+            double value = shape.area();
+            constexpr double tolerance = 8 * numeric_limits<double>::epsilon();
+            return minArea - value <= minArea * tolerance
+                && value - maxArea <= maxArea * tolerance;
+        });
+    }
+};
+
+unique_ptr<Shape> createShape(ShapeType type, const array<double, 3>& dimensions) {
+    switch (type) {
+    case ShapeType::circle: return make_unique<Circle>(dimensions[0]);
+    case ShapeType::rectangle: return make_unique<Rectangle>(dimensions[0], dimensions[1]);
+    case ShapeType::triangle: return make_unique<Triangle>(dimensions[0], dimensions[1], dimensions[2]);
+    }
+    throw invalid_argument("Неизвестный тип фигуры");
+}
+
+int dimensionCount(ShapeType type) {
+    switch (type) {
+    case ShapeType::circle: return 1;
+    case ShapeType::rectangle: return 2;
+    case ShapeType::triangle: return 3;
+    }
+    throw invalid_argument("Неизвестный тип фигуры");
+}
+
+void writeCollection(ostream& out, const ShapeCollection& collection) {
+    out << "SHAPES 1 " << collection.getItems().size() << '\n'
+        << setprecision(numeric_limits<double>::max_digits10);
+    for (const auto& shape : collection.getItems()) {
+        out << static_cast<int>(shape->type()) << ' ';
+        shape->writeDimensions(out);
+        out << '\n';
+    }
+}
+
+ShapeCollection readCollection(istream& in) {
+    string line, magic, extra;
+    if (!getline(in, line))
+        throw runtime_error("В файле отсутствует заголовок");
+    istringstream header(line);
+    int version, count;
+    if (!(header >> magic >> version >> count) || magic != "SHAPES" || version != 1
+        || count < 0 || (header >> extra))
+        throw runtime_error("Неверный заголовок файла фигур");
+
+    ShapeCollection loaded;
+    for (int i = 0; i < count; i++) {
+        if (!getline(in, line))
+            throw runtime_error("Запись фигуры отсутствует");
+        istringstream record(line);
+        int code;
+        if (!(record >> code) || code < 1 || code > 3)
+            throw runtime_error("Неизвестный тип фигуры в записи " + to_string(i + 1));
+        auto type = static_cast<ShapeType>(code);
+        array<double, 3> dimensions{};
+        for (int j = 0; j < dimensionCount(type); j++) {
+            if (!(record >> dimensions[j]))
+                throw runtime_error("Неверный размер в записи " + to_string(i + 1));
+        }
+        if (record >> extra)
+            throw runtime_error("Лишние данные в записи " + to_string(i + 1));
+        try {
+            loaded.add(createShape(type, dimensions));
+        }
+        catch (const out_of_range& error) {
+            throw runtime_error("Запись " + to_string(i + 1) + ": " + error.what());
+        }
+    }
+    in >> ws;
+    if (!in.eof() || in.bad())
+        throw runtime_error("Лишние данные в конце файла или ошибка чтения");
+    return loaded;
+}
+
+void saveCollection(const ShapeCollection& collection, const fs::path& path) {
+    fs::path tempFolder = path;
+    tempFolder += ".saving-" + to_string(random_device{}());
+    error_code error;
+    if (!fs::create_directory(tempFolder, error))
+        throw runtime_error("Не удалось создать временную папку для записи");
+    fs::path temp = tempFolder / "data.txt";
+    try {
+        ofstream out(temp);
+        if (!out)
+            throw runtime_error("Не удалось открыть файл на запись");
+        writeCollection(out, collection);
+        out.close();
+        if (!out)
+            throw runtime_error("Не удалось полностью записать данные");
+        // Существующий файл заменяется только после успешной записи.
+        fs::rename(temp, path, error);
+        if (error)
+            throw runtime_error("Не удалось заменить файл по указанному пути");
+    }
+    catch (...) {
+        error_code ignored;
+        fs::remove(temp, ignored);
+        fs::remove(tempFolder, ignored);
+        throw;
+    }
+    error_code ignored;
+    fs::remove(tempFolder, ignored);
+}
+
+void loadCollection(ShapeCollection& collection, const fs::path& path) {
+    ifstream in(path);
+    if (!in)
+        throw runtime_error("Не удалось открыть файл с фигурами");
+    // Повреждённый файл не изменяет текущую коллекцию.
+    collection = readCollection(in);
+}
+
+void printShape(const Shape& shape) {
+    cout << typeName(shape.type()) << " | размеры: ";
+    shape.writeDimensions(cout);
+    cout << " | площадь: " << shape.area() << " | периметр: " << shape.perimeter() << '\n';
+}
+
+void printCollection(const ShapeCollection& collection) {
+    const auto& items = collection.getItems();
+    if (items.empty())
+        throw logic_error("Коллекция пуста");
+    for (size_t i = 0; i < items.size(); i++) {
+        cout << i + 1 << ". ";
+        printShape(*items[i]);
+    }
+}
+
+void printFound(const vector<const Shape*>& items) {
+    cout << "Найдено фигур: " << items.size() << '\n';
+    for (const Shape* item : items)
+        printShape(*item);
+}
+
+string readLine(const char* prompt) {
+    cout << prompt;
+    string line;
+    if (!getline(cin, line))
+        throw runtime_error("Ввод закончился");
+    return line;
+}
+
+template <typename T>
+T readNumber(const char* prompt, T minimum, T maximum) {
+    while (true) {
+        try {
+            string line = readLine(prompt);
+            size_t start = line.find_first_not_of(" \t\r");
+            if (start == string::npos)
+                throw invalid_argument("Введи число");
+            const char* first = line.data() + start;
+            const char* last = line.data() + line.find_last_not_of(" \t\r") + 1;
+            T value{};
+            auto [end, error] = from_chars(first, last, value);
+            if (error == errc::invalid_argument || end != last)
+                throw invalid_argument("Введи число целиком");
+            if (error == errc::result_out_of_range || !(value >= minimum && value <= maximum))
+                throw out_of_range("Число вне допустимого диапазона");
+            return value;
+        }
+        catch (const logic_error& error) {
+            cerr << "Ошибка: " << error.what() << ". Повтори ввод.\n";
+        }
+    }
+}
+
+ShapeType readType() {
+    return static_cast<ShapeType>(readNumber("Тип (1 – круг, 2 – прямоугольник, 3 – треугольник): ", 1, 3));
+}
+
+unique_ptr<Shape> readShape() {
+    ShapeType type = readType();
+    double minLength = numeric_limits<double>::denorm_min();
+    double maxLength = numeric_limits<double>::max();
+    array<const char*, 3> prompts{"Первая сторона: ", "Вторая сторона: ", "Третья сторона: "};
+    if (type == ShapeType::circle)
+        prompts[0] = "Радиус: ";
+    if (type == ShapeType::rectangle) {
+        prompts[0] = "Ширина: ";
+        prompts[1] = "Высота: ";
+    }
+    cout << "Дробные числа вводи через точку.\n";
+    while (true) {
+        array<double, 3> dimensions{};
+        for (int i = 0; i < dimensionCount(type); i++)
+            dimensions[i] = readNumber(prompts[i], minLength, maxLength);
+        try {
+            return createShape(type, dimensions);
+        }
+        catch (const out_of_range& error) {
+            cerr << "Ошибка: " << error.what() << ". Повтори ввод размеров.\n";
+        }
+    }
+}
+
+void saveFromMenu(const ShapeCollection& collection) {
+    while (true) {
+        string filename = readLine("Файл для сохранения (Enter – отмена): ");
+        if (filename.empty())
+            return;
+        try {
+            saveCollection(collection, filename);
+            cout << "Коллекция сохранена в " << filename << ".\n";
+            return;
+        }
+        catch (const runtime_error& error) {
+            cerr << "Ошибка сохранения: " << error.what() << ". Выбери другое имя файла.\n";
+        }
+    }
+}
+
+void demo() {
+    ShapeCollection collection;
+    collection.add(make_unique<Triangle>(3, 4, 5));
+    collection.add(make_unique<Rectangle>(1, 8));
+    collection.add(make_unique<Circle>(2));
+    collection.add(make_unique<Circle>(1));
+
+    cout << "\n========== СОРТИРОВКА ПО ПЛОЩАДИ ==========\n";
+    collection.sortByArea();
+    printCollection(collection);
+    cout << "\n========== СОРТИРОВКА ПО ПЕРИМЕТРУ ==========\n";
+    collection.sortByPerimeter();
+    printCollection(collection);
+
+    cout << "\n========== ПОИСК КРУГОВ ==========\n";
+    printFound(collection.findByType(ShapeType::circle));
+    cout << "\n========== ПОИСК ПО ПЛОЩАДИ ОТ 6 ДО 8 ==========\n";
+    printFound(collection.findByArea(6, 8));
+}
+
+int main() {
+    setlocale(LC_ALL, "");
+    cout << setprecision(8);
+    ShapeCollection collection;
+    cout << "========== КОЛЛЕКЦИЯ ФИГУР ==========\n"
+        << "1. Добавить фигуру\n2. Показать коллекцию\n3. Удалить фигуру\n"
+        << "4. Сортировать по площади\n5. Сортировать по периметру\n"
+        << "6. Найти по типу\n7. Найти по площади\n8. Сохранить\n9. Загрузить\n"
+        << "10. Демонстрация\n0. Выход\n";
+
+    while (true) {
+        try {
+            switch (readNumber("\nКоманда: ", 0, 10)) {
+            case 0:
+                return 0;
+            case 1:
+                collection.add(readShape());
+                cout << "Фигура добавлена.\n";
+                break;
+            case 2:
+                printCollection(collection);
+                break;
+            case 3: {
+                int position = readNumber("Номер фигуры в списке: ", 1, numeric_limits<int>::max());
+                collection.remove(static_cast<size_t>(position));
+                cout << "Фигура удалена.\n";
+                break;
+            }
+            case 4:
+                collection.sortByArea();
+                printCollection(collection);
+                break;
+            case 5:
+                collection.sortByPerimeter();
+                printCollection(collection);
+                break;
+            case 6:
+                printFound(collection.findByType(readType()));
+                break;
+            case 7: {
+                double maximum = numeric_limits<double>::max();
+                double minArea = readNumber("Площадь от: ", 0.0, maximum);
+                double maxArea = readNumber("Площадь до: ", minArea, maximum);
+                printFound(collection.findByArea(minArea, maxArea));
+                break;
+            }
+            case 8:
+                saveFromMenu(collection);
+                break;
+            case 9: {
+                string filename = readLine("Файл для загрузки (Enter – отмена): ");
+                if (!filename.empty()) {
+                    loadCollection(collection, filename);
+                    cout << "Загружено фигур: " << collection.getItems().size() << '\n';
+                }
+                break;
+            }
+            case 10:
+                demo();
+                break;
+            }
+        }
+        catch (const exception& error) {
+            if (!cin)
+                return cin.eof() ? 0 : 1;
+            cerr << "Ошибка: " << error.what() << '\n';
+        }
+    }
+}
