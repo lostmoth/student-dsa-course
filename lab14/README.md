@@ -92,7 +92,7 @@ long long knapsack1D(const vector<Item>& items, int capacity) {
     vector<long long> dp(static_cast<size_t>(capacity) + 1, 0);
 
     for (const Item& item : items) {
-        // Меньшие вместимости ещё относятся к предыдущему набору предметов
+        // Идём с конца, чтобы не взять один предмет дважды
         for (int w = capacity; w >= item.weight; w--)
             dp[w] = max(dp[w], dp[w - item.weight] + item.value);
     }
@@ -107,6 +107,7 @@ KnapsackTable buildKnapsackTable(const vector<Item>& items, int capacity) {
         const Item& item = items[i - 1];
         size_t weight = static_cast<size_t>(item.weight);
         for (size_t w = 0; w < dp[i].size(); w++) {
+            // Сначала пропускаем предмет, потом пробуем его взять
             dp[i][w] = dp[i - 1][w];
             if (weight <= w)
                 dp[i][w] = max(dp[i][w], dp[i - 1][w - weight] + item.value);
@@ -119,6 +120,7 @@ vector<size_t> recoverItems(const vector<Item>& items, const KnapsackTable& dp) 
     vector<size_t> indices;
     size_t w = dp.front().size() - 1;
     for (size_t i = items.size(); i > 0; i--) {
+        // Если ценность выросла, предмет попал в рюкзак
         if (dp[i][w] != dp[i - 1][w]) {
             indices.push_back(i - 1);
             w -= items[i - 1].weight;
@@ -133,6 +135,7 @@ size_t lcsRecursive(const string& x, const string& y, size_t i, size_t j) {
         return 0;
     if (x[i - 1] == y[j - 1])
         return 1 + lcsRecursive(x, y, i - 1, j - 1);
+    // Пробуем отбросить последний символ X или Y
     return max(lcsRecursive(x, y, i - 1, j), lcsRecursive(x, y, i, j - 1));
 }
 
@@ -142,6 +145,7 @@ size_t lcsMemo(const string& x, const string& y, size_t i, size_t j, LcsTable& m
     if (i == 0 || j == 0)
         return 0;
 
+    // Через ссылку записываем ответ сразу в таблицу
     size_t& result = memo[i][j];
     if (result != Uncomputed)
         return result;
@@ -159,6 +163,7 @@ size_t lcsMemoized(const string& x, const string& y) {
 }
 
 LcsTable buildLcsTable(const string& x, const string& y) {
+    // В dp[i][j] храним длину LCS для префиксов длины i и j
     LcsTable dp(x.size() + 1, vector<size_t>(y.size() + 1, 0));
     for (size_t i = 1; i <= x.size(); i++) {
         for (size_t j = 1; j <= y.size(); j++) {
@@ -177,6 +182,7 @@ string recoverLcs(const string& x, const string& y, const LcsTable& dp) {
     string result;
     result.reserve(dp[i][j]);
 
+    // Собираем подпоследовательность с конца
     while (i > 0 && j > 0) {
         if (x[i - 1] == y[j - 1]) {
             result.push_back(x[i - 1]);
@@ -309,6 +315,7 @@ void measureLcs(const char* label, const string& x, const string& y) {
         auto dp = buildLcsTable(x, y);
         auto afterTable = chrono::steady_clock::now();
 
+        // Сверку результатов в замер не включаем
         length = dp.back().back();
         if (recursive != length || memoized != length)
             throw logic_error("Способы вычисления LCS дали разные длины");

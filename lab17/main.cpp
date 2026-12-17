@@ -91,6 +91,7 @@ public:
     Triangle(double a, double b, double c) : sides{a, b, c} {
         for (double side : sides)
             checkLength(side);
+        // Самая длинная сторона должна быть меньше суммы двух других.
         sort(sides.begin(), sides.end(), greater<double>{});
         if (sides[2] <= sides[0] - sides[1])
             throw out_of_range("Из этих сторон нельзя составить треугольник");
@@ -121,6 +122,7 @@ class ShapeCollection {
     template <typename Predicate>
     vector<const Shape*> find(Predicate matches) const {
         requireItems();
+        // Возвращаем указатели, сами фигуры остаются в коллекции.
         vector<const Shape*> result;
         for (const auto& item : items) {
             if (matches(*item))
@@ -145,6 +147,7 @@ public:
         items.erase(items.begin() + static_cast<ptrdiff_t>(position - 1));
     }
 
+    // При сортировке переставляем только указатели.
     void sortByArea() {
         requireItems();
         sort(items.begin(), items.end(), [](const auto& a, const auto& b) {
@@ -168,6 +171,7 @@ public:
             throw out_of_range("Минимальная площадь больше максимальной");
         return find([=](const Shape& shape) {
             double value = shape.area();
+            // На границах диапазона учитываем погрешность округления.
             constexpr double tolerance = 8 * numeric_limits<double>::epsilon();
             return minArea - value <= minArea * tolerance
                 && value - maxArea <= maxArea * tolerance;
@@ -193,6 +197,7 @@ int dimensionCount(ShapeType type) {
     throw invalid_argument("Неизвестный тип фигуры");
 }
 
+// Сохраняем достаточно цифр, чтобы точно восстановить размеры.
 void writeCollection(ostream& out, const ShapeCollection& collection) {
     out << "SHAPES 1 " << collection.getItems().size() << '\n'
         << setprecision(numeric_limits<double>::max_digits10);
@@ -233,6 +238,7 @@ ShapeCollection readCollection(istream& in) {
             loaded.add(createShape(type, dimensions));
         }
         catch (const out_of_range& error) {
+            // Добавляем к ошибке номер записи из файла.
             throw runtime_error("Запись " + to_string(i + 1) + ": " + error.what());
         }
     }
@@ -321,6 +327,7 @@ T readNumber(const char* prompt, T minimum, T maximum) {
             const char* first = line.data() + start;
             const char* last = line.data() + line.find_last_not_of(" \t\r") + 1;
             T value{};
+            // Проверяем, что после числа нет лишних символов.
             auto [end, error] = from_chars(first, last, value);
             if (error == errc::invalid_argument || end != last)
                 throw invalid_argument("Введи число целиком");

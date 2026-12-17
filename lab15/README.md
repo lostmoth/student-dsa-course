@@ -101,6 +101,7 @@ SearchResult kmpSearch(const string& text, const string& pattern) {
 
     size_t j = 0;
     for (size_t i = 0; i < text.size(); i++) {
+        // При несовпадении сдвигаем только образец.
         while (j > 0 && text[i] != pattern[j])
             j = result.prefix[j - 1];
 
@@ -118,6 +119,7 @@ SearchResult kmpSearch(const string& text, const string& pattern) {
 
 set<int> unionSets(const set<int>& first, const set<int>& second) {
     set<int> result;
+    // Оба множества уже отсортированы.
     set_union(first.begin(), first.end(), second.begin(), second.end(),
         inserter(result, result.end()));
     return result;
@@ -139,6 +141,7 @@ set<int> readSet(const string& prompt) {
         istringstream entry(token);
         int value;
         char extra;
+        // Отсекаем записи вроде 12abc.
         if (!(entry >> value) || (entry >> extra))
             throw invalid_argument("Элементы множества должны быть целыми числами через пробел");
         values.insert(value);

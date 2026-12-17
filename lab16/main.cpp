@@ -59,6 +59,7 @@ public:
     Money nightlyRate() const override { return 6500; }
 };
 
+// По коду типа выбираем класс номера.
 unique_ptr<Room> createRoom(int type, int number) {
     switch (type) {
     case 1: return make_unique<StandardRoom>(number);
@@ -68,6 +69,7 @@ unique_ptr<Room> createRoom(int type, int number) {
     }
 }
 
+// У каждого тарифа свой расчёт скидки.
 class PricingStrategy {
 public:
     virtual ~PricingStrategy() = default;
@@ -117,6 +119,7 @@ Date parseDate(const string& text) {
     unsigned month = static_cast<unsigned>(stoi(text.substr(5, 2)));
     unsigned day = static_cast<unsigned>(stoi(text.substr(8, 2)));
     chrono::year_month_day date{chrono::year{year}, chrono::month{month}, chrono::day{day}};
+    // Проверяем, есть ли такая дата в календаре.
     if (year == 0 || !date.ok())
         throw invalid_argument("Такой даты в календаре нет");
     return Date{date};
@@ -171,6 +174,7 @@ public:
     const auto& getBookings() const { return bookings; }
 
     const Booking& getBooking(int id) const {
+        // Нумерация броней начинается с единицы.
         if (id <= 0 || static_cast<size_t>(id) > bookings.size())
             throw invalid_argument("Бронь не найдена");
         return bookings[id - 1];
@@ -224,6 +228,7 @@ public:
         int nights = static_cast<int>((booking.checkOut - booking.checkIn).count());
         Money lodging = getRoom(booking.roomNumber).nightlyRate() * nights;
         Money discount = pricingFor(booking.plan).discount(lodging, nights);
+        // На услуги скидка не действует.
         Money extras = 0;
         for (size_t i = 0; i < services.size(); i++)
             extras += services[i].price * booking.quantities[i];
@@ -240,7 +245,7 @@ public:
     }
 };
 
-// Типы номеров и тарифы записываются кодами, даты – в исходном формате.
+// Номера записываем перед бронями, чтобы загрузить их первыми.
 void writeState(ostream& out, const Hotel& hotel) {
     out << "HOTEL 1\n" << hotel.getRooms().size() << '\n';
     for (const auto& room : hotel.getRooms())
@@ -279,6 +284,7 @@ Hotel readState(istream& in) {
         string guest, arrival, departure;
         if (!(in >> number >> quoted(guest) >> arrival >> departure >> plan >> closed))
             throw runtime_error("Повреждены данные бронирования");
+        // При загрузке проверяем бронь так же, как при вводе.
         int id = loaded.book(number, guest, parseDate(arrival), parseDate(departure), plan);
         for (size_t j = 0; j < services.size(); j++) {
             int quantity;
