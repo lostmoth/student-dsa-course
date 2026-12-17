@@ -76,6 +76,7 @@ namespace fs = filesystem;
 using Date = chrono::sys_days;
 using Money = long long;
 
+// Базовый класс для всех типов номеров.
 class Room {
     int number;
 
@@ -89,6 +90,7 @@ public:
     virtual Money nightlyRate() const = 0;
 };
 
+// Стандартный номер.
 class StandardRoom : public Room {
 public:
     explicit StandardRoom(int number) : Room(number) {}
@@ -98,6 +100,7 @@ public:
     Money nightlyRate() const override { return 3000; }
 };
 
+// Номер повышенного комфорта.
 class ComfortRoom : public Room {
 public:
     explicit ComfortRoom(int number) : Room(number) {}
@@ -107,6 +110,7 @@ public:
     Money nightlyRate() const override { return 4500; }
 };
 
+// Номер категории люкс.
 class SuiteRoom : public Room {
 public:
     explicit SuiteRoom(int number) : Room(number) {}
@@ -133,11 +137,13 @@ public:
     virtual Money discount(Money lodging, int nights) const = 0;
 };
 
+// Обычный тариф без скидки.
 class RegularPricing : public PricingStrategy {
 public:
     Money discount(Money, int) const override { return 0; }
 };
 
+// Скидка 10% при проживании от семи ночей.
 class LongStayPricing : public PricingStrategy {
 public:
     Money discount(Money lodging, int nights) const override {
@@ -145,6 +151,7 @@ public:
     }
 };
 
+// Для каждого тарифа достаточно одного объекта.
 const PricingStrategy& pricingFor(int plan) {
     static const RegularPricing regular;
     static const LongStayPricing longStay;
@@ -155,6 +162,7 @@ const PricingStrategy& pricingFor(int plan) {
     }
 }
 
+// Название услуги и цена за единицу.
 struct Service {
     const char* name;
     Money price;
@@ -166,6 +174,7 @@ constexpr array<Service, 3> services{{
     {"Прачечная", 400}
 }};
 
+// Разбираем дату в формате ГГГГ-ММ-ДД.
 Date parseDate(const string& text) {
     if (text.size() != 10 || text[4] != '-' || text[7] != '-' ||
         text.find_first_not_of("0123456789-") != string::npos ||
@@ -182,6 +191,7 @@ Date parseDate(const string& text) {
     return Date{date};
 }
 
+// Дополняем месяц и день нулями слева.
 string formatDate(Date value) {
     chrono::year_month_day date{value};
     ostringstream out;
@@ -190,6 +200,7 @@ string formatDate(Date value) {
     return out.str();
 }
 
+// Данные о проживании и заказанных услугах.
 struct Booking {
     int roomNumber;
     string guest;
@@ -200,6 +211,7 @@ struct Booking {
     bool closed = false;
 };
 
+// Счёт за проживание с учётом скидки и услуг.
 struct Bill {
     int nights;
     Money lodging;
@@ -209,10 +221,12 @@ struct Bill {
     Money total() const { return lodging - discount + extras; }
 };
 
+// Учёт номеров и бронирований отеля.
 class Hotel {
     vector<unique_ptr<Room>> rooms;
     vector<Booking> bookings;
 
+    // Ищем комнату по её номеру.
     const Room& getRoom(int number) const {
         for (const auto& room : rooms) {
             if (room->getNumber() == number)
@@ -221,6 +235,7 @@ class Hotel {
         throw invalid_argument("Номер не найден");
     }
 
+    // Получаем ссылку для изменения брони.
     Booking& editBooking(int id) {
         getBooking(id);
         return bookings[id - 1];
@@ -230,6 +245,7 @@ public:
     const auto& getRooms() const { return rooms; }
     const auto& getBookings() const { return bookings; }
 
+    // Просмотр брони по её номеру.
     const Booking& getBooking(int id) const {
         // Нумерация броней начинается с единицы.
         if (id <= 0 || static_cast<size_t>(id) > bookings.size())
@@ -237,6 +253,7 @@ public:
         return bookings[id - 1];
     }
 
+    // Проверяем, что комнаты с таким номером ещё нет.
     void addRoom(int number, int type) {
         if (number <= 0)
             throw invalid_argument("Номер должен быть положительным");
@@ -247,6 +264,7 @@ public:
         rooms.push_back(createRoom(type, number));
     }
 
+    // Создаём бронь и возвращаем её номер.
     int book(int number, const string& guest, Date checkIn, Date checkOut, int plan) {
         getRoom(number);
         pricingFor(plan);
@@ -268,6 +286,7 @@ public:
         return static_cast<int>(bookings.size());
     }
 
+    // Повторные заказы одной услуги суммируем.
     void addService(int id, int service, int quantity) {
         Booking& booking = editBooking(id);
         if (booking.closed)
@@ -280,6 +299,7 @@ public:
         current += quantity;
     }
 
+    // Считаем стоимость без закрытия брони.
     Bill bill(int id) const {
         const Booking& booking = getBooking(id);
         int nights = static_cast<int>((booking.checkOut - booking.checkIn).count());
@@ -292,6 +312,7 @@ public:
         return {nights, lodging, discount, extras};
     }
 
+    // При выезде закрываем бронь и выдаём счёт.
     Bill checkout(int id) {
         Booking& booking = editBooking(id);
         if (booking.closed)
@@ -319,6 +340,7 @@ void writeState(ostream& out, const Hotel& hotel) {
     }
 }
 
+// Восстанавливаем номера, брони и услуги из потока.
 Hotel readState(istream& in) {
     string header;
     int version, count;
@@ -359,6 +381,7 @@ Hotel readState(istream& in) {
     return loaded;
 }
 
+// Сначала записываем данные во временный файл.
 void saveHotel(const Hotel& hotel, const fs::path& path) {
     fs::path tempFolder = path;
     tempFolder += ".saving-" + to_string(random_device{}());
@@ -386,6 +409,7 @@ void saveHotel(const Hotel& hotel, const fs::path& path) {
     fs::remove(tempFolder, ignored);
 }
 
+// Загружаем состояние отеля из файла.
 void loadHotel(Hotel& hotel, const fs::path& path) {
     ifstream in(path, ios::binary);
     if (!in)
@@ -394,6 +418,7 @@ void loadHotel(Hotel& hotel, const fs::path& path) {
     hotel = readState(in);
 }
 
+// Список номеров с ценой за ночь.
 void printRooms(const Hotel& hotel) {
     if (hotel.getRooms().empty())
         cout << "Номеров пока нет.\n";
@@ -403,6 +428,7 @@ void printRooms(const Hotel& hotel) {
     }
 }
 
+// Показываем открытые и закрытые брони.
 void printBookings(const Hotel& hotel) {
     if (hotel.getBookings().empty())
         cout << "Бронирований пока нет.\n";
@@ -414,6 +440,7 @@ void printBookings(const Hotel& hotel) {
     }
 }
 
+// Показываем стоимость проживания и заказанные услуги.
 void printBill(const Hotel& hotel, int id, const Bill& bill) {
     const Booking& booking = hotel.getBooking(id);
     cout << "Счёт по брони № " << id << " | " << booking.guest << '\n';
@@ -426,6 +453,7 @@ void printBill(const Hotel& hotel, int id, const Bill& bill) {
     cout << "Услуги: " << bill.extras << " руб. | Итого: " << bill.total() << " руб.\n";
 }
 
+// Читаем строку целиком, включая пробелы.
 string readLine(const char* prompt) {
     cout << prompt;
     string line;
@@ -434,6 +462,7 @@ string readLine(const char* prompt) {
     return line;
 }
 
+// Принимаем одно целое число за раз.
 int readInt(const char* prompt) {
     istringstream input(readLine(prompt));
     int value;
@@ -443,6 +472,7 @@ int readInt(const char* prompt) {
     return value;
 }
 
+// Пример бронирования на неделю без изменения основных данных.
 void demo() {
     Hotel hotel;
     hotel.addRoom(101, 1);
@@ -459,6 +489,7 @@ void demo() {
     printBookings(hotel);
 }
 
+// Меню управления отелем.
 int main() {
     setlocale(LC_ALL, "");
     Hotel hotel;

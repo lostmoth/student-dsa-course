@@ -12,6 +12,7 @@
 
 using namespace std;
 
+// Вес и ценность одного предмета
 struct Item {
     int weight;
     int value;
@@ -20,6 +21,7 @@ struct Item {
 using KnapsackTable = vector<vector<long long>>;
 using LcsTable = vector<vector<size_t>>;
 
+// Общая проверка данных для задачи о рюкзаке
 void checkKnapsackInput(const vector<Item>& items, int capacity) {
     if (capacity < 0)
         throw invalid_argument("Вместимость должна быть неотрицательной");
@@ -29,6 +31,7 @@ void checkKnapsackInput(const vector<Item>& items, int capacity) {
     }
 }
 
+// Рюкзак 0/1 с одной строкой таблицы
 long long knapsack1D(const vector<Item>& items, int capacity) {
     checkKnapsackInput(items, capacity);
     vector<long long> dp(static_cast<size_t>(capacity) + 1, 0);
@@ -41,6 +44,7 @@ long long knapsack1D(const vector<Item>& items, int capacity) {
     return dp.back();
 }
 
+// Полная таблица нужна для восстановления набора предметов
 KnapsackTable buildKnapsackTable(const vector<Item>& items, int capacity) {
     checkKnapsackInput(items, capacity);
     KnapsackTable dp(items.size() + 1, vector<long long>(static_cast<size_t>(capacity) + 1, 0));
@@ -58,6 +62,7 @@ KnapsackTable buildKnapsackTable(const vector<Item>& items, int capacity) {
     return dp;
 }
 
+// По таблице находим индексы выбранных предметов
 vector<size_t> recoverItems(const vector<Item>& items, const KnapsackTable& dp) {
     vector<size_t> indices;
     size_t w = dp.front().size() - 1;
@@ -72,6 +77,7 @@ vector<size_t> recoverItems(const vector<Item>& items, const KnapsackTable& dp) 
     return indices;
 }
 
+// Рекурсивный поиск длины LCS без кэша
 size_t lcsRecursive(const string& x, const string& y, size_t i, size_t j) {
     if (i == 0 || j == 0)
         return 0;
@@ -83,6 +89,7 @@ size_t lcsRecursive(const string& x, const string& y, size_t i, size_t j) {
 
 constexpr size_t Uncomputed = numeric_limits<size_t>::max();
 
+// Запоминаем ответ для каждой пары префиксов
 size_t lcsMemo(const string& x, const string& y, size_t i, size_t j, LcsTable& memo) {
     if (i == 0 || j == 0)
         return 0;
@@ -99,11 +106,13 @@ size_t lcsMemo(const string& x, const string& y, size_t i, size_t j, LcsTable& m
     return result;
 }
 
+// Готовим таблицу для рекурсии с мемоизацией
 size_t lcsMemoized(const string& x, const string& y) {
     LcsTable memo(x.size() + 1, vector<size_t>(y.size() + 1, Uncomputed));
     return lcsMemo(x, y, x.size(), y.size(), memo);
 }
 
+// Считаем длины LCS от коротких префиксов к длинным
 LcsTable buildLcsTable(const string& x, const string& y) {
     // В dp[i][j] храним длину LCS для префиксов длины i и j
     LcsTable dp(x.size() + 1, vector<size_t>(y.size() + 1, 0));
@@ -118,6 +127,7 @@ LcsTable buildLcsTable(const string& x, const string& y) {
     return dp;
 }
 
+// Восстанавливаем одну из возможных LCS
 string recoverLcs(const string& x, const string& y, const LcsTable& dp) {
     size_t i = x.size();
     size_t j = y.size();
@@ -140,6 +150,7 @@ string recoverLcs(const string& x, const string& y, const LcsTable& dp) {
     return result;
 }
 
+// Печать таблицы с номерами строк и столбцов
 template <typename T>
 void printTable(const vector<vector<T>>& dp, const char* axes) {
     int width = static_cast<int>(max({to_string(dp.size() - 1).size(),
@@ -158,6 +169,7 @@ void printTable(const vector<vector<T>>& dp, const char* axes) {
     }
 }
 
+// Читаем строку целиком вместе с пробелами
 string readLine(const string& prompt) {
     cout << prompt;
     string line;
@@ -166,6 +178,7 @@ string readLine(const string& prompt) {
     return line;
 }
 
+// В строке должно быть ровно одно целое число
 int readInt(const string& prompt) {
     istringstream input(readLine(prompt));
     int number;
@@ -175,6 +188,7 @@ int readInt(const string& prompt) {
     return number;
 }
 
+// Сравниваем оба решения и выводим содержимое рюкзака
 void showKnapsack() {
     cout << "========== РЮКЗАК 0/1 ==========\n";
     int count = readInt("Количество предметов: ");
@@ -215,6 +229,7 @@ void showKnapsack() {
     cout << "\nСуммарный вес: " << totalWeight << " из " << capacity << '\n';
 }
 
+// Выводим таблицу, длину LCS и саму подпоследовательность
 void showLcs() {
     cout << "\n========== LCS ==========\n";
     cout << "Для ввода используй печатные символы ASCII. Пробелы учитываются.\n";
@@ -239,11 +254,13 @@ void showLcs() {
     }
 }
 
+// Медиана пяти замеров
 double median(array<double, 5> times) {
     sort(times.begin(), times.end());
     return times[times.size() / 2];
 }
 
+// Сравниваем три способа вычисления длины LCS
 void measureLcs(const char* label, const string& x, const string& y) {
     array<double, 5> recursiveTimes{}, memoTimes{}, tableTimes{};
     size_t length = 0;
@@ -272,6 +289,7 @@ void measureLcs(const char* label, const string& x, const string& y) {
         << setw(13) << median(memoTimes) << setw(13) << median(tableTimes) << '\n';
 }
 
+// Тесты для строк с общими символами и без них
 void showBenchmark() {
     cout << "\n========== СРАВНЕНИЕ ПОДХОДОВ LCS ==========\n";
     cout << "Медиана пяти запусков, мкс. Измеряется вычисление длины.\n";
@@ -285,6 +303,7 @@ void showBenchmark() {
         measureLcs("Disjoint", string(length, 'A'), string(length, 'B'));
 }
 
+// Сначала решаем обе задачи, затем запускаем замеры
 int main() {
     setlocale(LC_ALL, "");
     try {

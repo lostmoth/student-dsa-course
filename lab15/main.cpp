@@ -10,6 +10,7 @@
 
 using namespace std;
 
+// Строим префикс-функцию для образца.
 vector<size_t> prefixFunction(const string& pattern) {
     vector<size_t> pi(pattern.size(), 0);
 
@@ -26,11 +27,13 @@ vector<size_t> prefixFunction(const string& pattern) {
     return pi;
 }
 
+// Префикс-функция и позиции найденных вхождений.
 struct SearchResult {
     vector<size_t> prefix;
     vector<size_t> positions;
 };
 
+// Поиск всех вхождений образца методом КМП.
 SearchResult kmpSearch(const string& text, const string& pattern) {
     SearchResult result;
     result.prefix = prefixFunction(pattern);
@@ -55,6 +58,7 @@ SearchResult kmpSearch(const string& text, const string& pattern) {
     return result;
 }
 
+// Объединяем два множества без повторов.
 set<int> unionSets(const set<int>& first, const set<int>& second) {
     set<int> result;
     // Оба множества уже отсортированы.
@@ -63,6 +67,7 @@ set<int> unionSets(const set<int>& first, const set<int>& second) {
     return result;
 }
 
+// Читаем строку, сохраняя пробелы.
 string readLine(const string& prompt) {
     cout << prompt;
     string line;
@@ -71,6 +76,7 @@ string readLine(const string& prompt) {
     return line;
 }
 
+// Одна строка задаёт одно множество.
 set<int> readSet(const string& prompt) {
     istringstream input(readLine(prompt));
     set<int> values;
@@ -87,6 +93,7 @@ set<int> readSet(const string& prompt) {
     return values;
 }
 
+// Общий вывод для вектора и множества.
 template <typename Range>
 void printValues(const Range& values) {
     cout << '[';
@@ -100,6 +107,7 @@ void printValues(const Range& values) {
     cout << "]\n";
 }
 
+// Поиск подстроки и объединение множеств.
 int main() {
     setlocale(LC_ALL, "");
     try {

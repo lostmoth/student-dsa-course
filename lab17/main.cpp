@@ -23,8 +23,10 @@
 using namespace std;
 namespace fs = filesystem;
 
+// Коды фигур для меню и файла.
 enum class ShapeType { circle = 1, rectangle, triangle };
 
+// Название фигуры для вывода на экран.
 const char* typeName(ShapeType type) {
     switch (type) {
     case ShapeType::circle: return "Круг";
@@ -34,16 +36,19 @@ const char* typeName(ShapeType type) {
     throw invalid_argument("Неизвестный тип фигуры");
 }
 
+// Проверка радиуса или длины стороны.
 void checkLength(double value) {
     if (!isfinite(value) || value <= 0)
         throw out_of_range("Размер должен быть конечным и положительным");
 }
 
+// Проверяем, что площадь и периметр укладываются в диапазон double.
 void checkMeasures(double area, double perimeter) {
     if (!isfinite(area) || !isfinite(perimeter) || area <= 0 || perimeter <= 0)
         throw out_of_range("Площадь или периметр вне диапазона double");
 }
 
+// Общий интерфейс для всех фигур.
 class Shape {
 public:
     virtual ~Shape() = default;
@@ -53,6 +58,7 @@ public:
     virtual void writeDimensions(ostream& out) const = 0;
 };
 
+// Круг задаётся радиусом.
 class Circle : public Shape {
     double radius;
 
@@ -68,6 +74,7 @@ public:
     void writeDimensions(ostream& out) const override { out << radius; }
 };
 
+// Прямоугольник задаётся шириной и высотой.
 class Rectangle : public Shape {
     double width, height;
 
@@ -84,6 +91,7 @@ public:
     void writeDimensions(ostream& out) const override { out << width << ' ' << height; }
 };
 
+// Треугольник по трём сторонам.
 class Triangle : public Shape {
     array<double, 3> sides;
 
@@ -111,14 +119,17 @@ public:
     }
 };
 
+// Фигуры разных типов храним в одном векторе.
 class ShapeCollection {
     vector<unique_ptr<Shape>> items;
 
+    // Проверяем, что в коллекции есть хотя бы одна фигура.
     void requireItems() const {
         if (items.empty())
             throw logic_error("Коллекция пуста");
     }
 
+    // Общий поиск по заданному условию.
     template <typename Predicate>
     vector<const Shape*> find(Predicate matches) const {
         requireItems();
@@ -134,12 +145,14 @@ class ShapeCollection {
 public:
     const auto& getItems() const { return items; }
 
+    // Передаём фигуру во владение коллекции.
     void add(unique_ptr<Shape> shape) {
         if (!shape)
             throw invalid_argument("Фигура отсутствует");
         items.push_back(move(shape));
     }
 
+    // Удаляем фигуру по номеру в текущем списке.
     void remove(size_t position) {
         requireItems();
         if (position == 0 || position > items.size())
@@ -155,6 +168,7 @@ public:
         });
     }
 
+    // Сортируем по возрастанию периметра.
     void sortByPerimeter() {
         requireItems();
         sort(items.begin(), items.end(), [](const auto& a, const auto& b) {
@@ -162,10 +176,12 @@ public:
         });
     }
 
+    // Отбираем фигуры одного типа.
     vector<const Shape*> findByType(ShapeType type) const {
         return find([type](const Shape& shape) { return shape.type() == type; });
     }
 
+    // Ищем по площади, включая обе границы.
     vector<const Shape*> findByArea(double minArea, double maxArea) const {
         if (minArea > maxArea)
             throw out_of_range("Минимальная площадь больше максимальной");
@@ -179,6 +195,7 @@ public:
     }
 };
 
+// Создаём фигуру по типу и набору размеров.
 unique_ptr<Shape> createShape(ShapeType type, const array<double, 3>& dimensions) {
     switch (type) {
     case ShapeType::circle: return make_unique<Circle>(dimensions[0]);
@@ -188,6 +205,7 @@ unique_ptr<Shape> createShape(ShapeType type, const array<double, 3>& dimensions
     throw invalid_argument("Неизвестный тип фигуры");
 }
 
+// Сколько размеров нужно прочитать для одной фигуры.
 int dimensionCount(ShapeType type) {
     switch (type) {
     case ShapeType::circle: return 1;
@@ -208,6 +226,7 @@ void writeCollection(ostream& out, const ShapeCollection& collection) {
     }
 }
 
+// После заголовка читаем по одной фигуре в строке.
 ShapeCollection readCollection(istream& in) {
     string line, magic, extra;
     if (!getline(in, line))
@@ -248,6 +267,7 @@ ShapeCollection readCollection(istream& in) {
     return loaded;
 }
 
+// Сначала сохраняем коллекцию во временный файл.
 void saveCollection(const ShapeCollection& collection, const fs::path& path) {
     fs::path tempFolder = path;
     tempFolder += ".saving-" + to_string(random_device{}());
@@ -278,6 +298,7 @@ void saveCollection(const ShapeCollection& collection, const fs::path& path) {
     fs::remove(tempFolder, ignored);
 }
 
+// Загружаем фигуры из выбранного файла.
 void loadCollection(ShapeCollection& collection, const fs::path& path) {
     ifstream in(path);
     if (!in)
@@ -286,12 +307,14 @@ void loadCollection(ShapeCollection& collection, const fs::path& path) {
     collection = readCollection(in);
 }
 
+// Размеры, площадь и периметр одной фигуры.
 void printShape(const Shape& shape) {
     cout << typeName(shape.type()) << " | размеры: ";
     shape.writeDimensions(cout);
     cout << " | площадь: " << shape.area() << " | периметр: " << shape.perimeter() << '\n';
 }
 
+// Нумеруем фигуры в текущем порядке.
 void printCollection(const ShapeCollection& collection) {
     const auto& items = collection.getItems();
     if (items.empty())
@@ -302,12 +325,14 @@ void printCollection(const ShapeCollection& collection) {
     }
 }
 
+// Выводим число совпадений и сами фигуры.
 void printFound(const vector<const Shape*>& items) {
     cout << "Найдено фигур: " << items.size() << '\n';
     for (const Shape* item : items)
         printShape(*item);
 }
 
+// Читаем строку целиком, чтобы не потерять пробелы в пути.
 string readLine(const char* prompt) {
     cout << prompt;
     string line;
@@ -316,6 +341,7 @@ string readLine(const char* prompt) {
     return line;
 }
 
+// Повторяем ввод, пока не получим число в заданном диапазоне.
 template <typename T>
 T readNumber(const char* prompt, T minimum, T maximum) {
     while (true) {
@@ -341,10 +367,12 @@ T readNumber(const char* prompt, T minimum, T maximum) {
     }
 }
 
+// Выбор типа фигуры по номеру из меню.
 ShapeType readType() {
     return static_cast<ShapeType>(readNumber("Тип (1 – круг, 2 – прямоугольник, 3 – треугольник): ", 1, 3));
 }
 
+// При ошибке в размерах тип фигуры сохраняется.
 unique_ptr<Shape> readShape() {
     ShapeType type = readType();
     double minLength = numeric_limits<double>::denorm_min();
@@ -370,6 +398,7 @@ unique_ptr<Shape> readShape() {
     }
 }
 
+// После ошибки записи можно выбрать другой файл.
 void saveFromMenu(const ShapeCollection& collection) {
     while (true) {
         string filename = readLine("Файл для сохранения (Enter – отмена): ");
@@ -386,6 +415,7 @@ void saveFromMenu(const ShapeCollection& collection) {
     }
 }
 
+// Пример сортировки и поиска на четырёх фигурах.
 void demo() {
     ShapeCollection collection;
     collection.add(make_unique<Triangle>(3, 4, 5));
@@ -406,6 +436,7 @@ void demo() {
     printFound(collection.findByArea(6, 8));
 }
 
+// Меню для работы с коллекцией.
 int main() {
     setlocale(LC_ALL, "");
     cout << setprecision(8);
